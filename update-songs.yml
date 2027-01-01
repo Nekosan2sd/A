@@ -1,0 +1,66 @@
+name: Update NYASOUND song list and deploy
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '*.mp3'
+      - '*.MP3'
+      - '*.mp4'
+      - '*.MP4'
+      - 'music.json'
+      - 'index.html'
+      - '.github/workflows/update-songs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: nyasound-pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Generate songs.json
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path('.')
+          songs = sorted(
+              (p.name for p in root.iterdir()
+               if p.is_file() and p.suffix.lower() in {'.mp3', '.mp4'}),
+              key=str.casefold,
+          )
+          Path('songs.json').write_text(
+              json.dumps(songs, ensure_ascii=False, indent=2) + '\n',
+              encoding='utf-8',
+          )
+          print(f'Generated songs.json with {len(songs)} tracks')
+          PY
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload site files
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: .
+
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
